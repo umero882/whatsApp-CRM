@@ -422,16 +422,12 @@ async function runAgentInner(conversationId: string): Promise<AgentRunResult> {
           // line on top would read as a confusing second message.
           return { kind: 'replied', text: '[interactive choices]', stage, turns: turn + 1, toolsUsed };
         }
-        // The card is already on screen: point at it instead of the
-        // generic holding line, which would read as a non-sequitur.
-        await postAndPersist(sb, waCfg, accessToken, contact, conv.id,
-          preSentCard ? cardPointerLine(language) : stageHoldingReply(stage, language),
-          channel, destination);
-        if (preSentCard) {
-          return { kind: 'replied', text: cardPointerLine(language), stage, turns: turn + 1, toolsUsed };
-        }
-        await logAgentFailure(sb, conv, stage, intent, `provider: ${e.message}`);
-        return { kind: 'failed', reason: `provider: ${e.message}` };
+        return endRunWithoutReply({
+          sb, conv, stage, intent, lang: language, preSentCard,
+          reason: `provider: ${e.message}`,
+          turns: turn + 1, toolsUsed,
+          send: (text) => postAndPersist(sb, waCfg, accessToken, contact, conv.id, text, channel, destination),
+        });
       }
       throw e;
     }
@@ -576,14 +572,49 @@ async function runAgentInner(conversationId: string): Promise<AgentRunResult> {
   if (selfDelivered) {
     return { kind: 'replied', text: '[interactive choices]', stage, turns: agent.max_turns, toolsUsed };
   }
-  await postAndPersist(sb, waCfg, accessToken, contact, conv.id,
-    preSentCard ? cardPointerLine(language) : stageHoldingReply(stage, language),
-    channel, destination);
-  if (preSentCard) {
-    return { kind: 'replied', text: cardPointerLine(language), stage, turns: agent.max_turns, toolsUsed };
-  }
-  await logAgentFailure(sb, conv, stage, intent, 'max_turns_exceeded');
-  return { kind: 'failed', reason: 'max_turns_exceeded' };
+  return endRunWithoutReply({
+    sb, conv, stage, intent, lang: language, preSentCard,
+    reason: 'max_turns_exceeded',
+    turns: agent.max_turns, toolsUsed,
+    send: (text) => postAndPersist(sb, waCfg, accessToken, contact, conv.id, text, channel, destination),
+  });
+}
+
+/**
+ * A run ended without a model reply (provider error, or the turn budget ran
+ * out): record it, then send the customer the fallback line.
+ *
+ * Every such run is logged — also when the app card is already on screen and
+ * the fallback is the short pointer at it. That branch used to return
+ * "replied" with no log row, so an out-of-credit provider looked like an
+ * answered conversation to anything reading ai_agent_failures
+ * (/api/health/ai, /api/ai/stats/card-coverage).
+ *
+ * The log is written BEFORE the message: a monitor polling between the two
+ * writes must never see an AI message without its failure.
+ */
+export async function endRunWithoutReply(opts: {
+  sb: SupabaseClient;
+  conv: { id: string; user_id: string };
+  stage: Stage;
+  intent: Intent;
+  lang: Lang;
+  reason: string;
+  /** The app download card was already sent this turn. */
+  preSentCard: boolean;
+  turns: number;
+  toolsUsed: string[];
+  send: (text: string) => Promise<void>;
+}): Promise<AgentRunResult> {
+  const { sb, conv, stage, intent, lang, reason, preSentCard } = opts;
+  await logAgentFailure(sb, conv, stage, intent, reason);
+  // The card is already on screen: point at it instead of the generic
+  // holding line, which would read as a non-sequitur.
+  const text = preSentCard ? cardPointerLine(lang) : stageHoldingReply(stage, lang);
+  await opts.send(text);
+  return preSentCard
+    ? { kind: 'replied', text, stage, turns: opts.turns, toolsUsed: opts.toolsUsed }
+    : { kind: 'failed', reason };
 }
 
 // ════════════════════════════════════════════════════════════════════

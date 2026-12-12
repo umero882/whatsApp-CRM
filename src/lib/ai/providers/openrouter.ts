@@ -6,6 +6,7 @@ import type {
   ProviderInit,
 } from './types';
 import { ProviderError } from './types';
+import { parseProviderJson, providerFetch } from './http';
 import { openAIChatWithTools } from './openai';
 
 const OPENROUTER_HEADERS = {
@@ -41,7 +42,7 @@ export class OpenRouterProvider implements ChatProvider {
     if (opts.maxTokens) body.max_tokens = opts.maxTokens;
     if (opts.jsonMode) body.response_format = { type: 'json_object' };
 
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+    const { res, raw } = await providerFetch('OpenRouter', `${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
@@ -51,9 +52,8 @@ export class OpenRouterProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    const raw = await res.text();
     if (!res.ok) throw new ProviderError(`OpenRouter ${res.status}`, res.status, raw);
-    const json = JSON.parse(raw);
+    const json = parseProviderJson('OpenRouter', raw, res.status);
     const content = json?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') {
       throw new ProviderError('OpenRouter returned no content', res.status, raw);

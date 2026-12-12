@@ -7,6 +7,7 @@ import type {
   ToolCall,
 } from './types';
 import { ProviderError } from './types';
+import { parseProviderJson, providerFetch } from './http';
 
 export class OpenAIProvider implements ChatProvider {
   readonly id = 'openai' as const;
@@ -30,7 +31,7 @@ export class OpenAIProvider implements ChatProvider {
     if (opts.maxTokens) body.max_tokens = opts.maxTokens;
     if (opts.jsonMode) body.response_format = { type: 'json_object' };
 
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+    const { res, raw } = await providerFetch('OpenAI', `${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
@@ -39,9 +40,8 @@ export class OpenAIProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    const raw = await res.text();
     if (!res.ok) throw new ProviderError(`OpenAI ${res.status}`, res.status, raw);
-    const json = JSON.parse(raw);
+    const json = parseProviderJson('OpenAI', raw, res.status);
     const content = json?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') {
       throw new ProviderError('OpenAI returned no content', res.status, raw);
@@ -113,7 +113,7 @@ export async function openAIChatWithTools(
   };
   if (opts.maxTokens) body.max_tokens = opts.maxTokens;
 
-  const res = await fetch(`${baseUrl}/chat/completions`, {
+  const { res, raw } = await providerFetch('OpenAI', `${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -123,9 +123,8 @@ export async function openAIChatWithTools(
     body: JSON.stringify(body),
   });
 
-  const raw = await res.text();
   if (!res.ok) throw new ProviderError(`OpenAI ${res.status}`, res.status, raw);
-  const json = JSON.parse(raw);
+  const json = parseProviderJson('OpenAI', raw, res.status);
   const msg = json?.choices?.[0]?.message;
   if (!msg) throw new ProviderError('OpenAI returned no message', res.status, raw);
 

@@ -6,6 +6,7 @@ import type {
   ProviderInit,
 } from './types';
 import { ProviderError } from './types';
+import { parseProviderJson, providerFetch } from './http';
 
 /**
  * Ollama runs locally (default http://localhost:11434). No API key.
@@ -36,15 +37,14 @@ export class OllamaProvider implements ChatProvider {
     };
     if (opts.jsonMode) body.format = 'json';
 
-    const res = await fetch(`${this.baseUrl}/api/chat`, {
+    const { res, raw } = await providerFetch('Ollama', `${this.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
 
-    const raw = await res.text();
     if (!res.ok) throw new ProviderError(`Ollama ${res.status}`, res.status, raw);
-    const json = JSON.parse(raw);
+    const json = parseProviderJson('Ollama', raw, res.status);
     const content = json?.message?.content;
     if (typeof content !== 'string') {
       throw new ProviderError('Ollama returned no content', res.status, raw);
