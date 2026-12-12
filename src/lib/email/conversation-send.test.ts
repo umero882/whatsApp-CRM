@@ -11,10 +11,10 @@ vi.mock('@/lib/flows/admin-client', () => ({
       if (t === 'conversations') return {
         select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'conv-1', contact: { external_id: 'jane@example.com' } } }) }) }) }) }),
         update: () => ({ eq: convUpdateEq }),
-      } as any;
-      if (t === 'messages') return { insert: insertMsg } as any;
-      if (t === 'ai_agent_config') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { is_enabled: true, human_pause_minutes: 60 } }) }) }) } as any;
-      return {} as any;
+      } as never;
+      if (t === 'messages') return { insert: insertMsg } as never;
+      if (t === 'ai_agent_config') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { is_enabled: true, human_pause_minutes: 60 } }) }) }) } as never;
+      return {} as never;
     },
   }),
 }));

@@ -29,12 +29,12 @@ vi.mock('@/lib/ai/agent', () => ({ runAgent }));
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => ({
     from: (t: string) => {
-      if (t === 'email_sync_state') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state }) }) }), update: () => ({ eq: async () => ({}) }) } as any;
-      if (t === 'messages') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }), insert: () => ({ select: () => ({ single: async () => msg.insertResult }) }) } as any;
-      if (t === 'contacts') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'c-1' } }) }) }) } as any;
-      if (t === 'conversations') return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: createdConv }) }) }), update: () => ({ eq: async () => ({}) }) } as any;
+      if (t === 'email_sync_state') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state }) }) }), update: () => ({ eq: async () => ({}) }) } as never;
+      if (t === 'messages') return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }), insert: () => ({ select: () => ({ single: async () => msg.insertResult }) }) } as never;
+      if (t === 'contacts') return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'c-1' } }) }) }) } as never;
+      if (t === 'conversations') return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: createdConv }) }) }), update: () => ({ eq: async () => ({}) }) } as never;
       // ai_provider_config / ai_agent_config (and anything else): no row configured.
-      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) } as any;
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) } as never;
     },
   }),
 }));

@@ -13,7 +13,7 @@ const parsed: ParsedEmail = {
 };
 
 const chat = vi.fn(async () => 'YES');
-const provider = { chat } as any;
+const provider = { chat } as never;
 
 describe('isCustomerEmail', () => {
   it('short-circuits true for a known profiles.email', async () => {

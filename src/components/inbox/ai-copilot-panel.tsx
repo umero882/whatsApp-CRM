@@ -90,6 +90,10 @@ export function AICopilotPanel({
   // we re-arm only when a NEW customer message arrives.
   useEffect(() => {
     if (!triggerKey) {
+      // Resetting when the trigger is cleared is the point of this effect.
+      // Suppressed, not refactored: the rule is new and this panel has no
+      // tests to prove a rewrite keeps the dismiss / re-arm behaviour.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setState({ kind: 'idle' });
       lastTriggerKey.current = null;
       return;
