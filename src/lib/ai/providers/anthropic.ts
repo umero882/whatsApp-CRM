@@ -8,6 +8,7 @@ import type {
   ToolCall,
 } from './types';
 import { ProviderError } from './types';
+import { parseProviderJson, providerFetch } from './http';
 
 /**
  * Anthropic differs from OpenAI in two ways the adapter normalizes:
@@ -39,7 +40,7 @@ export class AnthropicProvider implements ChatProvider {
     };
     if (system) body.system = system;
 
-    const res = await fetch(`${this.baseUrl}/messages`, {
+    const { res, raw } = await providerFetch('Anthropic', `${this.baseUrl}/messages`, {
       method: 'POST',
       headers: {
         'x-api-key': this.apiKey,
@@ -49,9 +50,8 @@ export class AnthropicProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    const raw = await res.text();
     if (!res.ok) throw new ProviderError(`Anthropic ${res.status}`, res.status, raw);
-    const json = JSON.parse(raw);
+    const json = parseProviderJson('Anthropic', raw, res.status);
     const block = Array.isArray(json?.content)
       ? json.content.find((b: { type?: string; text?: string }) => b.type === 'text')
       : null;
@@ -118,7 +118,7 @@ export class AnthropicProvider implements ChatProvider {
     };
     if (systemContent) body.system = systemContent;
 
-    const res = await fetch(`${this.baseUrl}/messages`, {
+    const { res, raw } = await providerFetch('Anthropic', `${this.baseUrl}/messages`, {
       method: 'POST',
       headers: {
         'x-api-key': this.apiKey,
@@ -128,9 +128,8 @@ export class AnthropicProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    const raw = await res.text();
     if (!res.ok) throw new ProviderError(`Anthropic ${res.status}`, res.status, raw);
-    const json = JSON.parse(raw);
+    const json = parseProviderJson('Anthropic', raw, res.status);
     const blocks = Array.isArray(json?.content) ? json.content : [];
 
     const calls: ToolCall[] = blocks
