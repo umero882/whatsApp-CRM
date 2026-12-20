@@ -7,7 +7,7 @@ import type {
   ToolCall,
 } from './types';
 import { ProviderError } from './types';
-import { parseProviderJson, providerFetch } from './http';
+import { parseProviderJson, providerFetch, providerHttpError } from './http';
 
 export class OpenAIProvider implements ChatProvider {
   readonly id = 'openai' as const;
@@ -40,7 +40,7 @@ export class OpenAIProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    if (!res.ok) throw new ProviderError(`OpenAI ${res.status}`, res.status, raw);
+    if (!res.ok) throw providerHttpError('OpenAI', res.status, raw);
     const json = parseProviderJson('OpenAI', raw, res.status);
     const content = json?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') {
@@ -77,6 +77,8 @@ export async function openAIChatWithTools(
   model: string,
   opts: ChatCallToolsOptions,
   extraHeaders: Record<string, string> = {},
+  /** Shown in errors; OpenRouter reuses this function and must not be reported as "OpenAI". */
+  name = 'OpenAI',
 ): Promise<ChatToolsResult> {
   // Translate our normalized AgentMessage shape to OpenAI's wire shape.
   const wireMessages = opts.messages.map((m) => {
@@ -113,7 +115,7 @@ export async function openAIChatWithTools(
   };
   if (opts.maxTokens) body.max_tokens = opts.maxTokens;
 
-  const { res, raw } = await providerFetch('OpenAI', `${baseUrl}/chat/completions`, {
+  const { res, raw } = await providerFetch(name, `${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -123,10 +125,10 @@ export async function openAIChatWithTools(
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) throw new ProviderError(`OpenAI ${res.status}`, res.status, raw);
-  const json = parseProviderJson('OpenAI', raw, res.status);
+  if (!res.ok) throw providerHttpError(name, res.status, raw);
+  const json = parseProviderJson(name, raw, res.status);
   const msg = json?.choices?.[0]?.message;
-  if (!msg) throw new ProviderError('OpenAI returned no message', res.status, raw);
+  if (!msg) throw new ProviderError(`${name} returned no message`, res.status, raw);
 
   if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
     const calls: ToolCall[] = msg.tool_calls.map((tc: {

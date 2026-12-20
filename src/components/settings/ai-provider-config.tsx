@@ -23,6 +23,7 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { fieldsForProvider, type SavedProviderConfig } from '@/lib/ai/provider-switch';
 
 type Provider = 'openai' | 'anthropic' | 'openrouter' | 'ollama';
 
@@ -90,6 +91,8 @@ export function AIProviderConfig() {
   const [showKey, setShowKey] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isEnabled, setIsEnabled] = useState(true);
+  // What is stored, so switching away and back restores it (see provider-switch.ts).
+  const [saved, setSaved] = useState<SavedProviderConfig | null>(null);
 
   const meta = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
 
@@ -100,6 +103,12 @@ export function AIProviderConfig() {
       const data = await res.json();
       if (data.config) {
         setHasExisting(true);
+        setSaved({
+          provider: data.config.provider,
+          model: data.config.model || '',
+          baseUrl: data.config.base_url || '',
+          apiKey: data.config.api_key || '',
+        });
         setProvider(data.config.provider as Provider);
         setModel(data.config.model || '');
         setBaseUrl(data.config.base_url || '');
@@ -111,6 +120,7 @@ export function AIProviderConfig() {
         setStatusMessage(data.message || '');
       } else {
         setHasExisting(false);
+        setSaved(null);
         setStatus('disconnected');
         setStatusMessage(data.message || '');
       }
@@ -126,10 +136,17 @@ export function AIProviderConfig() {
     loadConfig();
   }, [loadConfig]);
 
+  // A model name, address and key belong to one provider: a different provider starts from its own
+  // defaults and needs its own key; switching back to the saved provider restores what was saved.
   const onProviderChange = (next: Provider) => {
+    if (next === provider) return;
     setProvider(next);
     const nextMeta = PROVIDERS.find((p) => p.id === next);
-    if (nextMeta && !model.trim()) setModel(nextMeta.defaultModel);
+    const fields = fieldsForProvider(next, saved, nextMeta?.defaultModel ?? '');
+    setModel(fields.model);
+    setBaseUrl(fields.baseUrl);
+    setApiKey(fields.apiKey);
+    setApiKeyEdited(false);
   };
 
   async function handleSave() {
@@ -137,8 +154,10 @@ export function AIProviderConfig() {
       toast.error('Model is required');
       return;
     }
-    if (meta.needsApiKey && !hasExisting && !apiKey.trim()) {
-      toast.error('API key is required for initial setup');
+    const newKeyTyped = apiKeyEdited && apiKey.trim() !== '' && apiKey !== MASKED_KEY;
+    const sameProviderAsSaved = saved !== null && saved.provider === provider;
+    if (meta.needsApiKey && !sameProviderAsSaved && !newKeyTyped) {
+      toast.error(hasExisting ? `Paste your ${meta.label} API key: the saved key belongs to another provider` : 'API key is required for initial setup');
       return;
     }
 
@@ -336,9 +355,14 @@ export function AIProviderConfig() {
                     {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
                 </div>
-                {hasExisting && !apiKeyEdited && (
+                {hasExisting && !apiKeyEdited && saved?.provider === provider && (
                   <p className="text-xs text-slate-500">
                     Key hidden for security. Leave as-is to keep current key; type to replace.
+                  </p>
+                )}
+                {hasExisting && saved !== null && saved.provider !== provider && (
+                  <p className="text-xs text-amber-400">
+                    The saved key is for another provider: paste your {meta.label} key.
                   </p>
                 )}
               </div>
