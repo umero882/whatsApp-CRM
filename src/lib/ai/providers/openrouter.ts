@@ -6,7 +6,7 @@ import type {
   ProviderInit,
 } from './types';
 import { ProviderError } from './types';
-import { parseProviderJson, providerFetch } from './http';
+import { parseProviderJson, providerFetch, providerHttpError } from './http';
 import { openAIChatWithTools } from './openai';
 
 const OPENROUTER_HEADERS = {
@@ -52,7 +52,7 @@ export class OpenRouterProvider implements ChatProvider {
       body: JSON.stringify(body),
     });
 
-    if (!res.ok) throw new ProviderError(`OpenRouter ${res.status}`, res.status, raw);
+    if (!res.ok) throw providerHttpError('OpenRouter', res.status, raw);
     const json = parseProviderJson('OpenRouter', raw, res.status);
     const content = json?.choices?.[0]?.message?.content;
     if (typeof content !== 'string') {
@@ -62,7 +62,7 @@ export class OpenRouterProvider implements ChatProvider {
   }
 
   async chatWithTools(opts: ChatCallToolsOptions): Promise<ChatToolsResult> {
-    return openAIChatWithTools(this.baseUrl, this.apiKey, this.model, opts, OPENROUTER_HEADERS);
+    return openAIChatWithTools(this.baseUrl, this.apiKey, this.model, opts, OPENROUTER_HEADERS, 'OpenRouter');
   }
 
   async ping(): Promise<{ ok: true; model: string } | { ok: false; error: string }> {

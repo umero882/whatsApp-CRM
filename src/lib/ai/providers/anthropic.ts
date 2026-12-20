@@ -8,7 +8,7 @@ import type {
   ToolCall,
 } from './types';
 import { ProviderError } from './types';
-import { parseProviderJson, providerFetch } from './http';
+import { parseProviderJson, providerFetch, providerHttpError } from './http';
 
 /**
  * Newer Claude models (Claude Haiku 5.5 and later) think before they answer, and the thinking
@@ -52,7 +52,7 @@ export class AnthropicProvider implements ChatProvider {
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new ProviderError(`Anthropic ${res.status}`, res.status, raw);
+    if (!res.ok) throw providerHttpError('Anthropic', res.status, raw);
     const json = parseProviderJson('Anthropic', raw, res.status) as MessagesResponse;
     if (json?.stop_reason === 'refusal') {
       const category = json.stop_details?.category;

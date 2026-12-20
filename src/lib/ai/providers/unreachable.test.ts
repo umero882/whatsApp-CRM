@@ -91,7 +91,8 @@ describe('an HTTP error keeps its existing wording', () => {
       .chatWithTools({ messages, tools: [] })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProviderError);
-    expect((err as ProviderError).message).toBe('OpenAI 402');
+    // The status code stays first (the monitor reads it); the provider's name and reason follow.
+    expect((err as ProviderError).message).toBe('OpenRouter 402 (no credit)');
     expect((err as ProviderError).status).toBe(402);
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import { makeProvider, type ProviderId } from '@/lib/ai/providers';
+import { providerChangeNeedsKey } from '@/lib/ai/provider-switch';
 
 const MASKED = '••••••••••••••••';
 const PROVIDERS: ProviderId[] = ['openai', 'anthropic', 'openrouter', 'ollama'];
@@ -89,6 +90,19 @@ export async function POST(request: Request) {
   if (hasNewKey) {
     try { encryptedKey = encrypt(api_key.trim()); }
     catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'encrypt failed' }, { status: 500 }); }
+  }
+
+  // A key belongs to one provider: never test or keep the old provider's key for a new one.
+  const { data: stored } = await supabase
+    .from('ai_provider_config')
+    .select('provider')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (providerChangeNeedsKey(stored?.provider, provider, hasNewKey)) {
+    return NextResponse.json(
+      { error: `Paste the API key for ${provider}: the saved key belongs to ${stored?.provider}` },
+      { status: 400 },
+    );
   }
 
   // Pre-flight verify against provider so we don't store a bad key.
