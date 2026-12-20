@@ -151,6 +151,24 @@ export async function sendConversationMessage(params: SendParams): Promise<SendR
     }
   }
 
+  // A template must be sent in a language Meta approved it in: the same name under
+  // another code is rejected with #132001 "Template name does not exist in the
+  // translation". Callers like the inbox don't pass one, so take it from the
+  // catalog (synced from Meta), preferring an approved row; with no catalog row,
+  // Meta's default (en_US, in meta-api) applies.
+  let language = templateLanguage || undefined;
+  if (messageType === "template" && !language) {
+    const { data: rows } = await db
+      .from("message_templates")
+      .select("language, status")
+      .eq("user_id", userId)
+      .eq("name", templateName!);
+    const list = ((rows ?? []) as Array<{ language?: string | null; status?: string | null }>)
+      .filter((r) => r.language);
+    const approved = list.find((r) => (r.status ?? "").toLowerCase() === "approved");
+    language = (approved ?? list[0])?.language ?? undefined;
+  }
+
   // Send via Meta, retrying phone-number variants on "recipient not allowed".
   let waMessageId = "";
   let workingPhone = sanitizedPhone;
@@ -162,7 +180,7 @@ export async function sendConversationMessage(params: SendParams): Promise<SendR
         accessToken,
         to: phone,
         templateName: templateName!,
-        ...(templateLanguage ? { language: templateLanguage } : {}),
+        ...(language ? { language } : {}),
         params: templateParams || [],
         contextMessageId,
       });
