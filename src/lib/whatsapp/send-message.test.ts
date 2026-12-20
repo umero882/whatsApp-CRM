@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
     conversationMissing: false,
     conversationUpdatePayload: null as Record<string, unknown> | null,
     messageInsertPayload: null as Record<string, unknown> | null,
+    templates: [] as Array<{ language: string | null; status: string | null }>,
   };
 
   function resolveSingle(table: string, op: string) {
@@ -63,7 +64,9 @@ const h = vi.hoisted(() => {
       single: vi.fn(() => Promise.resolve(resolveSingle(table, s.op))),
       maybeSingle: vi.fn(() => Promise.resolve(resolveSingle(table, s.op))),
       then: (onF: (v: unknown) => unknown, onR?: (e: unknown) => unknown) =>
-        Promise.resolve({ error: null }).then(onF, onR),
+        Promise.resolve(
+          table === "message_templates" ? { data: state.templates, error: null } : { error: null },
+        ).then(onF, onR),
     };
     return b;
   }
@@ -93,6 +96,7 @@ beforeEach(() => {
   h.state.conversationMissing = false;
   h.state.conversationUpdatePayload = null;
   h.state.messageInsertPayload = null;
+  h.state.templates = [];
 });
 
 describe("sendConversationMessage", () => {
@@ -158,5 +162,46 @@ describe("sendConversationMessage", () => {
     }).catch((e) => e);
     expect(err).toBeInstanceOf(SendError);
     expect(err.status).toBe(404);
+  });
+});
+
+describe("sendConversationMessage — template language", () => {
+  const sendTemplate = (extra: Record<string, unknown> = {}) =>
+    sendConversationMessage({
+      userId: "owner-1",
+      conversationId: "conv-1",
+      messageType: "template",
+      templateName: "ethiopian_maids_followup",
+      templateParams: ["Iman"],
+      ...extra,
+    });
+  const sentLanguage = () =>
+    (h.sendTemplate.mock.calls[0] as unknown as [Record<string, unknown>])[0].language;
+
+  it("sends the template in the language it is approved in (en), not Meta's en_US default", async () => {
+    h.state.templates = [{ language: "en", status: "Approved" }];
+    await sendTemplate();
+    expect(sentLanguage()).toBe("en");
+  });
+
+  it("prefers the approved translation when the catalog has several", async () => {
+    h.state.templates = [
+      { language: "en_US", status: "Rejected" },
+      { language: "en", status: "APPROVED" },
+    ];
+    await sendTemplate();
+    expect(sentLanguage()).toBe("en");
+  });
+
+  it("an explicit language from the caller wins", async () => {
+    h.state.templates = [{ language: "en", status: "Approved" }];
+    await sendTemplate({ templateLanguage: "ar_AE" });
+    expect(sentLanguage()).toBe("ar_AE");
+  });
+
+  it("a template missing from the catalog is sent without a language (Meta's default applies)", async () => {
+    h.state.templates = [];
+    await sendTemplate();
+    expect(sentLanguage()).toBeUndefined();
   });
 });
