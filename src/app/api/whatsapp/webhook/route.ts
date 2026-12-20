@@ -4,6 +4,7 @@ import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
+import { describeStatusErrors, type MetaStatusError } from '@/lib/whatsapp/status-errors'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { runAgent } from '@/lib/ai/agent'
@@ -82,6 +83,8 @@ interface WhatsAppWebhookEntry {
         status: string
         timestamp: string
         recipient_id: string
+        /** Present on `failed`: why Meta could not deliver. */
+        errors?: MetaStatusError[]
       }>
     }
     field: string
@@ -295,7 +298,19 @@ async function handleStatusUpdate(status: {
   status: string
   timestamp: string
   recipient_id: string
+  errors?: MetaStatusError[]
 }) {
+  // Meta's reason for a failed delivery (code + title + details).
+  const failure =
+    status.status === 'failed' ? describeStatusErrors(status.errors) : null
+  if (status.status === 'failed') {
+    console.warn(
+      '[webhook] message failed:',
+      status.id,
+      failure ? failure.message : '(Meta sent no error details)',
+    )
+  }
+
   // 1) Mirror onto messages (legacy behavior) — Meta's status values
   //    already match the CHECK constraint on messages.status.
   const { error: msgErr } = await supabaseAdmin()
@@ -305,6 +320,21 @@ async function handleStatusUpdate(status: {
 
   if (msgErr) {
     console.error('Error updating message status:', msgErr)
+  }
+
+  // 1b) Keep the failure reason. Separate update so that, before
+  //     migration 026 adds these columns, the status above still lands.
+  if (failure && !msgErr) {
+    const { error: reasonErr } = await supabaseAdmin()
+      .from('messages')
+      .update({ error_code: failure.code, error_message: failure.message })
+      .eq('message_id', status.id)
+    if (reasonErr) {
+      console.warn(
+        '[webhook] could not store failure reason (migration 026 applied?):',
+        reasonErr.message ?? reasonErr,
+      )
+    }
   }
 
   // 2) Mirror onto broadcast_recipients via whatsapp_message_id
@@ -333,6 +363,9 @@ async function handleStatusUpdate(status: {
   if (status.status === 'sent' && !('sent_at' in update)) update.sent_at = tsIso
   if (status.status === 'delivered') update.delivered_at = tsIso
   if (status.status === 'read') update.read_at = tsIso
+  if (status.status === 'failed') {
+    update.error_message = failure ? failure.message : 'Meta reported failed (no details)'
+  }
 
   const { error: recUpdateErr } = await supabaseAdmin()
     .from('broadcast_recipients')
