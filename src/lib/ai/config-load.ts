@@ -5,14 +5,16 @@ import type { VisionConfig } from './media-understanding';
 
 export interface MediaConfig {
   vision: VisionConfig;
-  openaiKey: string;
+  /** Voice notes only (Whisper). Null when unset: photos go to `vision` and keep working. */
+  openaiKey: string | null;
   hasura: HasuraClient;
 }
 
 /** Load + decrypt the provider/hasura config needed for media understanding. Null if unconfigured. */
 export async function loadMediaConfig(sb: SupabaseClient, userId: string): Promise<MediaConfig | null> {
-  const openaiKey = process.env.OPENAI_API_KEY;
-  if (!openaiKey) return null;
+  // Not a gate: only voice notes need OpenAI. Returning null here without the key used to
+  // switch photo / ID reading off too, silently, though photos go to the workspace's provider.
+  const openaiKey = process.env.OPENAI_API_KEY || null;
 
   const { data: prov } = await sb.from('ai_provider_config')
     .select('provider, model, base_url, encrypted_api_key').eq('user_id', userId).maybeSingle();
