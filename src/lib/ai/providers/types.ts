@@ -93,7 +93,7 @@ export interface ToolResultMessage {
 export type AgentMessage =
   | { role: 'system'; content: string }
   | { role: 'user'; content: string }
-  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
+  | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[]; providerContent?: unknown[] }
   | ToolResultMessage;
 
 export interface ChatCallToolsOptions {
@@ -108,7 +108,17 @@ export interface ChatCallToolsOptions {
 
 export type ChatToolsResult =
   | { kind: 'text'; text: string }
-  | { kind: 'tool_calls'; calls: ToolCall[]; rawAssistantText?: string };
+  | {
+      kind: 'tool_calls';
+      calls: ToolCall[];
+      rawAssistantText?: string;
+      /**
+       * The provider's own content blocks for this assistant turn. The runner keeps them on the
+       * assistant message so the provider can send them back unchanged on the next call — Claude's
+       * thinking blocks must be returned exactly as they came. Other providers leave it unset.
+       */
+      providerContent?: unknown[];
+    };
 
 export interface ProviderInit {
   model: string;

@@ -516,6 +516,7 @@ async function runAgentInner(conversationId: string): Promise<AgentRunResult> {
       role: 'assistant',
       content: result.rawAssistantText ?? null,
       tool_calls: result.calls,
+      providerContent: result.providerContent,
     });
     for (const call of result.calls) {
       toolsUsed.push(call.name);

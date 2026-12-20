@@ -1,4 +1,5 @@
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
+import type { ProviderId } from './providers';
 
 export type MediaKind = 'passport' | 'national_id' | 'selfie' | 'document' | 'voice' | 'other';
 
@@ -17,9 +18,12 @@ export interface UnderstandMediaInput {
   contentType: 'image' | 'audio' | 'document';
   mimeType: string | null;
   accessToken: string;
-  openrouter: { apiKey: string; baseUrl?: string; model: string };
+  /** The workspace's AI provider settings (`ai_provider_config`): photos go to the same provider as replies. */
+  vision: VisionConfig;
   openaiKey: string;
 }
+
+export interface VisionConfig { provider: ProviderId; apiKey: string; baseUrl?: string; model: string }
 
 async function fetchBytes(mediaId: string, accessToken: string): Promise<{ buffer: Buffer; mimeType: string }> {
   const info = await getMediaUrl({ mediaId, accessToken });
@@ -56,16 +60,45 @@ Reply with ONLY a JSON object, no prose, matching:
  "confidence": 0.0-1.0}
 Only include fields you can read with high confidence. Omit unknown fields.`;
 
-async function analyzeImage(
-  bytes: Buffer, mimeType: string, openrouter: { apiKey: string; baseUrl?: string; model: string },
-): Promise<MediaUnderstanding> {
+/**
+ * Claude reads the photo through Anthropic's own Messages API. No temperature (Claude Haiku 5.5
+ * and newer reject it), and room for thinking before the JSON answer; the answer is read from
+ * the text blocks, which can come after thinking blocks.
+ */
+async function analyzeImageWithClaude(bytes: Buffer, mimeType: string, cfg: VisionConfig): Promise<MediaUnderstanding> {
+  const base = (cfg.baseUrl || 'https://api.anthropic.com/v1').replace(/\/$/, '');
+  const res = await fetch(`${base}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: cfg.model,
+      max_tokens: 4096,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mimeType, data: bytes.toString('base64') } },
+          { type: 'text', text: VISION_PROMPT },
+        ],
+      }],
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!res.ok) throw new Error(`Vision HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const json = (await res.json()) as { content?: Array<{ type: string; text?: string }> };
+  const raw = (json.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+  return parseVision(raw);
+}
+
+async function analyzeImage(bytes: Buffer, mimeType: string, cfg: VisionConfig): Promise<MediaUnderstanding> {
+  if (cfg.provider === 'anthropic') return analyzeImageWithClaude(bytes, mimeType, cfg);
+  // OpenAI and OpenRouter share the Chat Completions shape; each has its own default address.
   const dataUri = `data:${mimeType};base64,${bytes.toString('base64')}`;
-  const base = openrouter.baseUrl ?? 'https://openrouter.ai/api/v1';
+  const base = cfg.baseUrl ?? (cfg.provider === 'openai' ? 'https://api.openai.com/v1' : 'https://openrouter.ai/api/v1');
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openrouter.apiKey}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
     body: JSON.stringify({
-      model: openrouter.model,
+      model: cfg.model,
       temperature: 0,
       max_tokens: 500,
       messages: [{
@@ -116,5 +149,5 @@ export async function understandMedia(input: UnderstandMediaInput): Promise<Medi
     };
   }
   const { buffer, mimeType } = await fetchBytes(input.mediaId, input.accessToken);
-  return analyzeImage(buffer, mimeType, input.openrouter);
+  return analyzeImage(buffer, mimeType, input.vision);
 }
