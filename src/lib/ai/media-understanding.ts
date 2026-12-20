@@ -20,7 +20,8 @@ export interface UnderstandMediaInput {
   accessToken: string;
   /** The workspace's AI provider settings (`ai_provider_config`): photos go to the same provider as replies. */
   vision: VisionConfig;
-  openaiKey: string;
+  /** OpenAI key for voice-note transcription (Whisper); null when not configured. Photos don't use it. */
+  openaiKey: string | null;
 }
 
 export interface VisionConfig { provider: ProviderId; apiKey: string; baseUrl?: string; model: string }
@@ -138,6 +139,9 @@ function parseVision(raw: string): MediaUnderstanding {
 
 export async function understandMedia(input: UnderstandMediaInput): Promise<MediaUnderstanding> {
   if (input.contentType === 'audio') {
+    // Checked before downloading: without a key there is nowhere to send the audio. The caller
+    // logs this like any failed transcription and marks the message processed.
+    if (!input.openaiKey) throw new Error('voice note not transcribed: OPENAI_API_KEY is not set');
     const { buffer, mimeType } = await fetchBytes(input.mediaId, input.accessToken);
     const { text, language } = await transcribeAudio(buffer, mimeType, input.openaiKey);
     return {

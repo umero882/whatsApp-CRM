@@ -105,3 +105,36 @@ describe('understandMedia — vision follows the configured provider', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
   });
 });
+
+// Only voice notes need OpenAI (Whisper). A missing OPENAI_API_KEY must not take photo
+// reading down with it, and a voice note must fail clearly instead of calling Whisper keyless.
+describe('understandMedia — no OpenAI key', () => {
+  const claude = { provider: 'anthropic' as const, apiKey: 'sk-ant', model: 'claude-haiku-5-5' };
+
+  it('refuses a voice note with a clear error, before downloading it', async () => {
+    // Stubbed so a regression can never reach the real Whisper endpoint.
+    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+    vi.mocked(downloadMedia).mockClear();
+    await expect(understandMedia({
+      mediaId: 'm9', contentType: 'audio', mimeType: 'audio/ogg',
+      accessToken: 'tok', vision: claude, openaiKey: null,
+    })).rejects.toThrow(/OPENAI_API_KEY/);
+    expect(downloadMedia).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('still reads a photo with Claude', async () => {
+    const answer = JSON.stringify({
+      kind: 'passport', fields: { nationality: 'Ethiopian' }, summary: 'Ethiopian passport', confidence: 0.9,
+    });
+    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ content: [{ type: 'text', text: answer }] }), { status: 200 }),
+    );
+    const r = await understandMedia({
+      mediaId: 'm10', contentType: 'image', mimeType: 'image/jpeg',
+      accessToken: 'tok', vision: claude, openaiKey: null,
+    });
+    expect(r.kind).toBe('passport');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages');
+  });
+});
