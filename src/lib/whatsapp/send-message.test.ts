@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
 
   const state = {
     agentEnabled: false,
+    pauseMinutes: 30 as number | null,
     conversationMissing: false,
     conversationUpdatePayload: null as Record<string, unknown> | null,
     messageInsertPayload: null as Record<string, unknown> | null,
@@ -39,7 +40,7 @@ const h = vi.hoisted(() => {
     if (table === "messages") return { data: null, error: null }; // reply lookup
     if (table === "ai_agent_config") {
       return {
-        data: { is_enabled: state.agentEnabled, human_pause_minutes: 30 },
+        data: { is_enabled: state.agentEnabled, human_pause_minutes: state.pauseMinutes },
         error: null,
       };
     }
@@ -93,6 +94,7 @@ beforeEach(() => {
   h.sendText.mockClear();
   h.sendTemplate.mockClear();
   h.state.agentEnabled = false;
+  h.state.pauseMinutes = 30;
   h.state.conversationMissing = false;
   h.state.conversationUpdatePayload = null;
   h.state.messageInsertPayload = null;
@@ -203,5 +205,37 @@ describe("sendConversationMessage — template language", () => {
     h.state.templates = [];
     await sendTemplate();
     expect(sentLanguage()).toBeUndefined();
+  });
+});
+
+describe("sendConversationMessage — AI pause length", () => {
+  const send = () =>
+    sendConversationMessage({ userId: "owner-1", conversationId: "conv-1", messageType: "text", contentText: "hi" });
+
+  it("a pause of 0 minutes does not pause the AI (0 used to fall back to 60)", async () => {
+    h.state.agentEnabled = true;
+    h.state.pauseMinutes = 0;
+    await send();
+    expect(h.state.conversationUpdatePayload).not.toHaveProperty("ai_paused_until");
+  });
+
+  it("an unset pause still falls back to 60 minutes", async () => {
+    h.state.agentEnabled = true;
+    h.state.pauseMinutes = null;
+    const before = Date.now();
+    await send();
+    const until = Date.parse(String(h.state.conversationUpdatePayload?.ai_paused_until));
+    expect(until - before).toBeGreaterThanOrEqual(59 * 60_000);
+    expect(until - before).toBeLessThanOrEqual(61 * 60_000);
+  });
+
+  it("a set pause is used as is", async () => {
+    h.state.agentEnabled = true;
+    h.state.pauseMinutes = 30;
+    const before = Date.now();
+    await send();
+    const until = Date.parse(String(h.state.conversationUpdatePayload?.ai_paused_until));
+    expect(until - before).toBeGreaterThanOrEqual(29 * 60_000);
+    expect(until - before).toBeLessThanOrEqual(31 * 60_000);
   });
 });

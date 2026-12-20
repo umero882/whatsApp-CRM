@@ -268,9 +268,13 @@ export async function sendConversationMessage(params: SendParams): Promise<SendR
         .eq("user_id", userId)
         .maybeSingle();
       if (agentCfg?.is_enabled) {
-        const minutes = Math.max(0, Number(agentCfg.human_pause_minutes) || 60);
-        const until = new Date(Date.now() + minutes * 60_000).toISOString();
-        aiPauseClause = { ai_paused_until: until };
+        // 0 is a real setting ("never pause"); only a missing value means the default 60.
+        const raw = agentCfg.human_pause_minutes;
+        const minutes = raw == null || !Number.isFinite(Number(raw)) ? 60 : Math.max(0, Number(raw));
+        if (minutes > 0) {
+          const until = new Date(Date.now() + minutes * 60_000).toISOString();
+          aiPauseClause = { ai_paused_until: until };
+        }
       }
     } catch (err) {
       console.warn(
