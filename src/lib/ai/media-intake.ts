@@ -57,7 +57,7 @@ export async function processInboundMedia(input: {
 
     const understanding = await understandMedia({
       mediaId: input.mediaId, contentType: input.contentType, mimeType: input.mimeType,
-      accessToken: input.accessToken, openrouter: cfg.openrouter, openaiKey: cfg.openaiKey,
+      accessToken: input.accessToken, vision: cfg.vision, openaiKey: cfg.openaiKey,
     });
 
     // Never persist the raw passport/ID number — only a redacted copy reaches the DB.

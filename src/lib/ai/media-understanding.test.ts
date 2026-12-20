@@ -6,6 +6,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
 }));
 
 import { understandMedia } from './media-understanding';
+import { downloadMedia } from '@/lib/whatsapp/meta-api';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,7 +17,7 @@ describe('understandMedia — voice', () => {
     );
     const r = await understandMedia({
       mediaId: 'm1', contentType: 'audio', mimeType: 'audio/ogg',
-      accessToken: 'tok', openrouter: { apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
+      accessToken: 'tok', vision: { provider: 'openrouter', apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
     });
     expect(r.kind).toBe('voice');
     expect(r.transcript).toContain('አማርኛ');
@@ -44,7 +45,7 @@ describe('understandMedia — vision', () => {
     );
     const r = await understandMedia({
       mediaId: 'm2', contentType: 'image', mimeType: 'image/jpeg',
-      accessToken: 'tok', openrouter: { apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
+      accessToken: 'tok', vision: { provider: 'openrouter', apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
     });
     expect(r.kind).toBe('passport');
     expect(r.fields?.nationality).toBe('Ethiopian');
@@ -58,9 +59,49 @@ describe('understandMedia — vision', () => {
     );
     const r = await understandMedia({
       mediaId: 'm3', contentType: 'image', mimeType: 'image/jpeg',
-      accessToken: 'tok', openrouter: { apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
+      accessToken: 'tok', vision: { provider: 'openrouter', apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
     });
     expect(r.kind).toBe('other');
     expect(r.confidence).toBeLessThan(0.6);
+  });
+});
+
+describe('understandMedia — vision follows the configured provider', () => {
+  const passport = JSON.stringify({ kind: 'passport', fields: { nationality: 'Ethiopian' }, summary: 'Ethiopian passport', confidence: 0.9 });
+
+  it('reads the photo with Claude when the provider is anthropic (no OpenRouter, no temperature)', async () => {
+    vi.mocked(downloadMedia).mockResolvedValueOnce({ buffer: Buffer.from('fake-jpg'), contentType: 'image/jpeg' });
+    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: passport }],
+        stop_reason: 'end_turn',
+      }), { status: 200 }),
+    );
+    const r = await understandMedia({
+      mediaId: 'm4', contentType: 'image', mimeType: 'image/jpeg',
+      accessToken: 'tok', vision: { provider: 'anthropic', apiKey: 'sk-ant', model: 'claude-haiku-5-5' }, openaiKey: 'oa',
+    });
+    expect(r.kind).toBe('passport');
+    expect(r.fields?.nationality).toBe('Ethiopian');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.anthropic.com/v1/messages');
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('sk-ant');
+    const body = JSON.parse(String(init.body));
+    expect(body).not.toHaveProperty('temperature');
+    expect(body.model).toBe('claude-haiku-5-5');
+    expect(body.messages[0].content[0]).toEqual({
+      type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from('fake-jpg').toString('base64') },
+    });
+  });
+
+  it("uses OpenAI's own address when the provider is openai (not OpenRouter's)", async () => {
+    const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: passport } }] }), { status: 200 }),
+    );
+    await understandMedia({
+      mediaId: 'm5', contentType: 'image', mimeType: 'image/jpeg',
+      accessToken: 'tok', vision: { provider: 'openai', apiKey: 'sk-oa', model: 'gpt-4o-mini' }, openaiKey: 'oa',
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
   });
 });

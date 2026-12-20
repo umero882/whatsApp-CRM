@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { makeHasuraClient, type HasuraClient } from './tools/hasura';
+import type { VisionConfig } from './media-understanding';
 
 export interface MediaConfig {
-  openrouter: { apiKey: string; baseUrl?: string; model: string };
+  vision: VisionConfig;
   openaiKey: string;
   hasura: HasuraClient;
 }
@@ -22,7 +23,7 @@ export async function loadMediaConfig(sb: SupabaseClient, userId: string): Promi
   const apiKey = prov.encrypted_api_key ? decrypt(prov.encrypted_api_key) : '';
   const adminSecret = agent.encrypted_hasura_admin_secret ? decrypt(agent.encrypted_hasura_admin_secret) : null;
   return {
-    openrouter: { apiKey, baseUrl: prov.base_url ?? undefined, model: prov.model },
+    vision: { provider: prov.provider as VisionConfig['provider'], apiKey, baseUrl: prov.base_url ?? undefined, model: prov.model },
     openaiKey,
     hasura: makeHasuraClient(agent.hasura_url, adminSecret),
   };

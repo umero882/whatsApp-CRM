@@ -18,7 +18,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   downloadMedia: vi.fn(async () => ({ buffer: Buffer.from('fake-jpg'), contentType: 'image/jpeg' })),
 }));
 vi.mock('./config-load', () => ({ loadMediaConfig: vi.fn(async () => ({
-  openrouter: { apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
+  vision: { provider: 'openrouter', apiKey: 'or', model: 'openai/gpt-4o-mini' }, openaiKey: 'oa',
   hasura: { query: vi.fn() } })) }));
 
 import { processInboundMedia } from './media-intake';
