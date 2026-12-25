@@ -15,6 +15,7 @@
 import { makeHasuraClient, HasuraError } from './hasura';
 import { normalizeAlertCriteria, type AlertLanguage, type MatchSide } from '../matching';
 import { notifyAdminOfEscalation } from '../escalation-notify';
+import { emailOperatorOfEscalation } from '../escalation-email';
 import {
   INTERACTIVE_LIMITS,
   sendCtaUrlMessage,
@@ -619,6 +620,21 @@ export const escalateToHuman: ToolHandler = {
       }
     }
 
+    // A note in the operator's own mailbox: the copy a mailbox search or a
+    // daily check can read. Non-fatal and independent of the two above.
+    let emailNotified = false;
+    try {
+      emailNotified = await emailOperatorOfEscalation(ctx.supabase, {
+        conversationId: ctx.conversationId,
+        channel: ctx.channel,
+        reason,
+        issueSummary,
+        urgent,
+      });
+    } catch (e) {
+      console.warn('[ai/escalate] email note failed (non-fatal):', e instanceof Error ? e.message : e);
+    }
+
     return {
       ok: true,
       ai_paused_until: until,
@@ -626,6 +642,7 @@ export const escalateToHuman: ToolHandler = {
       urgent,
       admin_notified: adminNotified,
       app_notified: appNotified,
+      email_notified: emailNotified,
       note: adminNotified
         ? 'Issue forwarded to the human admin on WhatsApp with the customer\'s number. Send ONE final reply telling the customer their issue has been passed to our team and someone will contact them on this number shortly.'
         : 'Conversation is tagged for human pickup (direct admin forward could not be delivered). Send ONE final reply telling the customer our team will review and contact them on this number — do NOT promise an immediate response.',
