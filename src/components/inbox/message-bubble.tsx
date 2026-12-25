@@ -297,6 +297,14 @@ export function MessageBubble({
           <span className="text-[10px] text-white/60">{time}</span>
           {isAgent && <StatusIcon status={message.status} />}
         </div>
+        {isAgent && message.status === "failed" && message.error_message && (
+          <p
+            className="mt-1 text-right text-[10px] leading-snug text-red-300"
+            title={message.error_message}
+          >
+            Not delivered: {message.error_message}
+          </p>
+        )}
       </div>
       {reactions && reactions.length > 0 && onToggleReaction && (
         <MessageReactions

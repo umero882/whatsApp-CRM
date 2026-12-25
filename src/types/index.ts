@@ -128,6 +128,10 @@ export interface Message {
    * Meaningless when `sender_type === 'customer'`.
    */
   agent_kind?: AgentKind;
+  /** Meta's error code when `status === 'failed'` (migration 026). */
+  error_code?: number | null;
+  /** Meta's reason when `status === 'failed'` (migration 026). */
+  error_message?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';
